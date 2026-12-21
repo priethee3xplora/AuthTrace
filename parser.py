@@ -1,15 +1,17 @@
 from collections import Counter
+from datetime import datetime, timezone
 import ipaddress
 import json
 from pathlib import Path
 import re
+import urllib.error
+import urllib.request
 
-# Resolve paths relative to this script so running from any directory works.
 BASE_DIR = Path(__file__).resolve().parent
 LOG_PATH = BASE_DIR / "samples" / "auth_sample.log"
 CACHE_PATH = BASE_DIR / "cache" / "ip_cache.json"
+OUTPUT_PATH = BASE_DIR / "output" / "dashboard.json"
 
-# Matches both "for root from ..." and "for invalid user admin from ...".
 SSH_FAIL_PATTERN = re.compile(
     r"^(?P<month>[A-Z][a-z]{2})\s+(?P<day>\d{1,2})\s+(?P<time>\d{2}:\d{2}:\d{2})\s+"
     r"(?P<host>\S+)\s+sshd\[\d+\]:\s+Failed password for "
@@ -72,6 +74,80 @@ def save_cache(cache_path: Path, data: dict) -> None:
         json.dump(data, handle, indent=2)
 
 
+def lookup_ip(ip: str, timeout: float = 5.0) -> dict:
+    url = f"https://ipwho.is/{ip}"
+    request = urllib.request.Request(url, headers={"User-Agent": "AuthTrace/0.1"})
+    now = datetime.now(timezone.utc).isoformat()
+
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            if response.status != 200:
+                return {"status": "error", "reason": f"http_{response.status}", "checked_at": now}
+            payload = json.loads(response.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+        return {"status": "error", "reason": type(exc).__name__, "checked_at": now}
+
+    if not payload.get("success", False):
+        return {
+            "status": "error",
+            "reason": payload.get("message", "lookup_failed"),
+            "checked_at": now,
+        }
+
+    return {
+        "status": "ok",
+        "country": payload.get("country", "Unknown"),
+        "country_code": payload.get("country_code", ""),
+        "city": payload.get("city", ""),
+        "checked_at": now,
+    }
+
+
+def build_dashboard(events: list[dict], skipped: int, cache: dict) -> dict:
+    ip_counts = Counter(event["ip"] for event in events)
+    country_counts = Counter()
+    timeline_counts = Counter()
+    top_ips = []
+
+    for ip, count in ip_counts.most_common():
+        kind = classify_ip(ip)
+        geo = cache.get(ip, {})
+        country = geo.get("country") if kind == "public" else kind
+        country = country or "Unknown"
+        country_counts[country] += count
+        top_ips.append(
+            {
+                "ip": ip,
+                "attempts": count,
+                "classification": kind,
+                "country": country,
+                "cache_status": geo.get("status", "skipped"),
+            }
+        )
+
+    for event in events:
+        bucket = f"{event['month']} {event['day']} {event['time'][:2]}:00"
+        timeline_counts[bucket] += 1
+
+    return {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "summary": {
+            "failed_attempts": len(events),
+            "unique_ips": len(ip_counts),
+            "skipped_lines": skipped,
+        },
+        "top_ips": top_ips,
+        "countries": [
+            {"country": name, "attempts": count}
+            for name, count in country_counts.most_common()
+        ],
+        "timeline": [
+            {"bucket": bucket, "attempts": count}
+            for bucket, count in sorted(timeline_counts.items())
+        ],
+    }
+
+
 if __name__ == "__main__":
     events, skipped = parse_auth_log(LOG_PATH)
     cache = load_cache(CACHE_PATH)
@@ -81,12 +157,14 @@ if __name__ == "__main__":
         kind = classify_ip(ip)
         print(f"{ip} - {count} attempts ({kind})")
 
-        # Only record public IPs for geolocation caching; skip private/reserved/test ranges.
-        if kind == "public" and ip not in cache:
-            cache[ip] = {"status": "pending_lookup", "attempts": count}
+        if kind == "public":
+            entry = cache.get(ip)
+            if not entry or entry.get("status") == "pending_lookup":
+                cache[ip] = lookup_ip(ip)
 
     save_cache(CACHE_PATH, cache)
 
-    print(f"Parsed {len(events)} failed SSH events, skipped {skipped} lines")
-    for event in events:
-        print(event)
+    dashboard = build_dashboard(events, skipped, cache)
+    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    OUTPUT_PATH.write_text(json.dumps(dashboard, indent=2), encoding="utf-8")
+    print(f"Wrote {OUTPUT_PATH}")

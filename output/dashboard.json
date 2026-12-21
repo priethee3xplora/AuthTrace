@@ -1,0 +1,44 @@
+{
+  "generated_at": "2026-12-21T13:13:11.986255+00:00",
+  "summary": {
+    "failed_attempts": 4,
+    "unique_ips": 2,
+    "skipped_lines": 1
+  },
+  "top_ips": [
+    {
+      "ip": "203.0.113.9",
+      "attempts": 3,
+      "classification": "private",
+      "country": "private",
+      "cache_status": "skipped"
+    },
+    {
+      "ip": "103.106.189.143",
+      "attempts": 1,
+      "classification": "public",
+      "country": "Hong Kong",
+      "cache_status": "ok"
+    }
+  ],
+  "countries": [
+    {
+      "country": "private",
+      "attempts": 3
+    },
+    {
+      "country": "Hong Kong",
+      "attempts": 1
+    }
+  ],
+  "timeline": [
+    {
+      "bucket": "Feb 10 15:00",
+      "attempts": 1
+    },
+    {
+      "bucket": "Nov 28 10:00",
+      "attempts": 3
+    }
+  ]
+}

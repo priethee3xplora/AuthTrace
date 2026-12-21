@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AuthTrace| SSH Threat Dashboard</title>
+    <link rel="stylesheet" href="./styles.css"/>
+</head>
+
+<body>
+    <main class="container">
+        <header class="header">
+            <div>
+                <h1>AuthTrace</h1>
+                <p class="subtitle">SSH failed-login summary from output/dashboard.json</p>
+            </div>
+            <div class="meta" id="generated-at">Loading...</div>
+        </header>
+
+        <section class="cards" aria-label="Summary metrics">
+            <article class="card">
+                <span class="label">Failed Attempts</span>
+                <strong class="value" id="failed-attempts">-</strong>
+            </article>
+            <article class="card">
+                <span class="label">Unique Ips</span>
+                <strong class="value" id="unique-ips">-</strong>
+            </article>
+             <article class="card">
+                <span class="label">Skipped Lines</span>
+                <strong class="value" id="skipped-lines">-</strong>
+            </article>
+        </section>
+
+        <section class="grid">
+            <article class="card">
+                <h2>Top Source IPs</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>IP Address</th>
+                            <th>Attempts</th>
+                            <th>Type</th>
+                            <th>Country</th>
+                            <th>Cache</th>
+                        </tr>
+                    </thead>
+                    <tbody id="top-ips-body"></tbody>
+                </table>
+            </article>
+
+            <div class="stack">
+                <article class="card">
+                    <h2>Countries &amp; Ranges</h2>
+                    <ul class="bar-list" id="countries-list"></ul>
+                </article>
+
+                <article class="card">
+                    <h2>Timeline Buckets</h2>
+                    <ul class="bar-list" id="timeline-list"></ul>
+                </article>
+            </div>
+        </section>
+    </main>
+
+    <script src="./app.js" defer></script>
+</body>
+
+</html>
